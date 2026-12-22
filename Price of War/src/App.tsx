@@ -5,7 +5,9 @@ import { fetchMissions } from './services/online';
 import { mountMissionBanner, noteMissions, checkMissionBanners } from './missionBanner';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import { fetchProfile, usernameAvailable, createProfile, updateProfileFields, fetchStore, pushStore, type CloudDeck } from './services/cloud';
-import { isOfflineMode, onlineConfigured, setOfflineMode, getSession, onSessionChange, signInOAuth, signInEmail, signInGuest, signOut, authErrorText, authErrorDetail, authMode, type Session } from './services/auth';
+import { ONLINE_ENABLED } from './onlineSwitch';
+import { payLocalMatch, PROFILE_STORAGE_KEY } from './services/local';
+import { soloSession, isOfflineMode, onlineConfigured, setOfflineMode, getSession, onSessionChange, signInOAuth, signInEmail, signInGuest, signOut, authErrorText, authErrorDetail, authMode, type Session } from './services/auth';
 import { motion, AnimatePresence, useMotionValue, useTransform, animate as motionAnimate, type MotionValue } from 'motion/react';
 import { X, ArrowUp, ArrowDown } from 'lucide-react';
 import { TurnTracker, TRACKER_NAMES } from './TurnTracker';
@@ -2886,7 +2888,6 @@ const AVATAR_OPTIONS: { id: string; image: string; group: 'pessoa' | 'simbolo' }
 ];
 const avatarById = (id: string) => AVATAR_OPTIONS.find(a => a.id === id) ?? AVATAR_OPTIONS[0];
 
-const PROFILE_STORAGE_KEY = 'pow_player_profile_v1';
 const DEFAULT_PROFILE: PlayerProfile = {
   name: 'Comandante',
   avatarId: AVATAR_OPTIONS[0].id,
@@ -3567,7 +3568,7 @@ const MainMenu = ({ onSelectMode, onTutorials, session }: { onSelectMode: (mode:
   }, [roomOpen, shopOpen, deckEditorOpen]);
   const [missionBadge, setMissionBadge] = useState(0);
   useEffect(() => { const on = (e: Event) => setMissionBadge(Number((e as CustomEvent).detail) || 0); window.addEventListener('pow-missions-claimable', on); return () => window.removeEventListener('pow-missions-claimable', on); }, []);   // quantas missões já podem ser coletadas (bolinha no quadro de avisos)
-  useEffect(() => { if (authMode === 'supabase' && session) { mountMissionBanner(); void fetchMissions().then(r => { if (r.ok === true) noteMissions(r.board, false); setMissionBadge(r.ok === true ? r.board.claimable : 0); }); } }, [session?.userId]);
+  useEffect(() => { if (session) { mountMissionBanner(); void fetchMissions().then(r => { if (r.ok === true) noteMissions(r.board, false); setMissionBadge(r.ok === true ? r.board.claimable : 0); }); } }, [session?.userId]);
   useEffect(() => { setGm(null); if (authMode === 'supabase' && session) void fetchAdmin().then(setGm); }, [session?.userId]);
   useEffect(() => { if (DEBUG_HOOKS && new URLSearchParams(window.location.search).has('gmdemo')) setGm({ accounts: 128, newToday: 6, newWeek: 31, recent: [{ username: 'Aurelia', created_at: new Date(Date.now() - 12 * 60000).toISOString() }, { username: 'Brann77', created_at: new Date(Date.now() - 5 * 3600000).toISOString() }, { username: 'Osric', created_at: new Date(Date.now() - 30 * 3600000).toISOString() }], online: 9, waitingCasual: 1, waitingRanked: 0, playingCasual: 2, playingRanked: 1, vsBot: 3, matches24h: 57, top: [{ rank: 1, name: 'Aurelia', points: 1240, label: 'Ouro II' }], season: 3, me: { id: 'demo', email: 'dono@exemplo.com' }, players: [{ id: 'a', username: 'Aurelia', avatar_id: 'batedora', level: 14, xp: 2310, coroas: 840, created_at: new Date(Date.now() - 40 * 86400000).toISOString(), seen_at: new Date(Date.now() - 20000).toISOString(), online: true, state: 'ranked', ranked: { points: 1240, games: 52, wins: 33, losses: 19 }, cards: 211 }, { id: 'b', username: 'Brann77', avatar_id: 'batedora', level: 6, xp: 640, coroas: 150, created_at: new Date(Date.now() - 5 * 3600000).toISOString(), seen_at: new Date(Date.now() - 60000).toISOString(), online: true, state: null, ranked: null, cards: 64 }, { id: 'c', username: 'Osric', avatar_id: 'batedora', level: 9, xp: 1190, coroas: 90, created_at: new Date(Date.now() - 30 * 3600000).toISOString(), seen_at: new Date(Date.now() - 7 * 3600000).toISOString(), online: false, state: null, ranked: { points: 310, games: 9, wins: 4, losses: 5 }, cards: 98 }], totals: { coroas: 1080, xp: 4140, cards: 373 }, windows: { h1: 5, h24: 14, d7: 41, d30: 77 }, dailyTracked: true, feedback: [{ id: 1, created_at: new Date(Date.now() - 40 * 60000).toISOString(), kind: 'bug', text: 'Joguei uma carta e ela sumiu da mão, mas não apareceu no campo.', matchId: 'match-demo', ctx: 'build=2026-10-16 09:00; tela=partida; rodada=3 fase=preparacao vez=eu ouro=4 mao=5 pendente=nao; erros=[]', user: { id: 'a', name: 'Aurelia' } }], bans: [{ id: 'z', name: 'Troll99', reason: 'denúncia: Comportamento', banned_at: new Date(Date.now() - 3 * 3600000).toISOString() }], reports: [{ id: 2, created_at: new Date(Date.now() - 20 * 60000).toISOString(), reason: 'nome', note: 'nome ofensivo', reporter: { id: 'a', name: 'Aurelia' }, reported: { id: 'c', name: 'Osric', count: 2, banned: false } }, { id: 1, created_at: new Date(Date.now() - 5 * 3600000).toISOString(), reason: 'comportamento', note: '', reporter: { id: 'b', name: 'Brann77' }, reported: { id: 'z', name: 'Troll99', count: 1, banned: true } }], daily: Array.from({ length: 14 }, (_, i) => ({ day: new Date(Date.now() - (13 - i) * 864e5 - 3 * 3600e3).toISOString().slice(0, 10), active: [2, 3, 3, 5, 4, 8, 12, 9, 7, 15, 22, 18, 14, 9][i], newAccounts: [1, 1, 0, 2, 1, 3, 5, 2, 2, 6, 9, 7, 4, 3][i], matches: [3, 5, 4, 9, 7, 14, 25, 17, 12, 30, 44, 36, 28, 17][i] })) }); }, []);   // (test only: `?debug&gmdemo` shows the panel with made-up numbers)
   const updateProfile = (patch: Partial<PlayerProfile>) => {
@@ -3604,7 +3605,7 @@ const MainMenu = ({ onSelectMode, onTutorials, session }: { onSelectMode: (mode:
       className="flex flex-col items-center justify-start w-full h-full bg-zinc-950 text-white relative overflow-hidden"
     >
       {/* Menu em vila (docs/menu-vila.md): arte única com prédios tocáveis e animação por código. Degradês escurecem o topo (perfil/logo) e o rodapé (ícones). */}
-      <VillageScene badges={{ ...(missionBadge > 0 ? { missoes: missionBadge } : {}), ...(profile.coroas >= BOOSTER_PRICE ? { mercado: Math.min(9, Math.floor(profile.coroas / BOOSTER_PRICE)) } : {}), ...(newCards > 0 ? { biblioteca: Math.min(99, newCards) } : {}) }} onPick={(id) => {
+      <VillageScene hidden={authMode === 'local' ? ['arena', 'quartel'] : undefined} badges={{ ...(missionBadge > 0 ? { missoes: missionBadge } : {}), ...(profile.coroas >= BOOSTER_PRICE ? { mercado: Math.min(9, Math.floor(profile.coroas / BOOSTER_PRICE)) } : {}), ...(newCards > 0 ? { biblioteca: Math.min(99, newCards) } : {}) }} onPick={(id) => {
         if (id === 'castelo') onSelectMode('Campaign');
         else if (id === 'quartel') setRankingOpen(true);
         else if (id === 'arena') setOnlineOpen(true);
@@ -5349,11 +5350,12 @@ const SettingsModal = ({ session, profileName, onClose }: { session: Session | n
         <div className="flex flex-col items-center gap-3 px-2 py-2">
           <WindowTitle>Configurações</WindowTitle>
           <div className="w-full flex flex-col gap-1 text-center">
-            <span className="text-[10px] uppercase tracking-[0.18em] text-[#a89a78]" style={{ fontFamily: "'Cinzel', serif" }}>Conta</span>
+            <span className="text-[10px] uppercase tracking-[0.18em] text-[#a89a78]" style={{ fontFamily: "'Cinzel', serif" }}>{ONLINE_ENABLED ? 'Conta' : 'Jogador'}</span>
             <span className="text-[15px] text-[#f3e3c3]" style={{ fontFamily: "'Cinzel', serif", fontWeight: 700 }}>{profileName}</span>
-            <span className="text-[12px] text-[#cdbd97]" style={{ fontFamily: "'PT Serif', serif" }}>{how}{session?.email ? ` · ${session.email}` : ''}</span>
+            <span className="text-[12px] text-[#cdbd97]" style={{ fontFamily: "'PT Serif', serif" }}>{ONLINE_ENABLED ? how : ''}{session?.email ? ` · ${session.email}` : ''}</span>
           </div>
-          {session?.guest && (
+          {!ONLINE_ENABLED && <WindowText>Seu progresso fica salvo neste aparelho.</WindowText>}
+          {ONLINE_ENABLED && session?.guest && (
             <WindowText>Como convidado, seu progresso existe só neste aparelho. Ligue uma conta para não perdê-lo.</WindowText>
           )}
           {deleting ? (
@@ -5369,7 +5371,7 @@ const SettingsModal = ({ session, profileName, onClose }: { session: Session | n
             <div className="flex flex-col items-center gap-3">
               <div className="flex gap-3">
                 <WindowButton onClick={onClose}>Fechar</WindowButton>
-                <WindowButton danger onClick={() => setConfirming(true)}>Sair da conta</WindowButton>
+                {ONLINE_ENABLED && <WindowButton danger onClick={() => setConfirming(true)}>Sair da conta</WindowButton>}
               </div>
               {isOfflineMode() && onlineConfigured && <WindowButton onClick={() => setOfflineMode(false)}>Voltar ao modo online</WindowButton>}
               <div className="flex gap-4 text-[11px]" style={{ fontFamily: "'PT Serif', serif" }}>
@@ -5762,10 +5764,11 @@ export default function App() {
   const [assetsReady, setAssetsReady] = useState(false);
   // Who is signed in (see services/auth.ts). `authReady` waits for the first answer so the login
   // screen does not flash for someone who is already signed in.
-  const [session, setSession] = useState<Session | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  // Com o online desligado não há login: a sessão local já existe no primeiro desenho e o jogo abre direto no menu.
+  const [session, setSession] = useState<Session | null>(soloSession);
+  const [authReady, setAuthReady] = useState(!ONLINE_ENABLED);
   const [welcome, setWelcome] = useState(false);   // a returning player sees "Bem-vindo de volta" before the menu
-  const [profileNamed, setProfileNamed] = useState(() => (authMode === 'local' ? loadProfile().nameSet : false));
+  const [profileNamed, setProfileNamed] = useState(() => !ONLINE_ENABLED || (authMode === 'local' ? loadProfile().nameSet : false));
   // With real accounts the profile lives in the cloud: wait for it before showing the menu.
   const [profileLoading, setProfileLoading] = useState(authMode === 'supabase');
   const [profileError, setProfileError] = useState('');
@@ -5828,7 +5831,7 @@ export default function App() {
       if (!alive) return;
       // Opening the game with an account already linked: show the welcome screen first. Not when this open is the return from a Google/Discord login that was just made.
       let fresh = false; try { fresh = sessionStorage.getItem('pow.fresh') === '1'; sessionStorage.removeItem('pow.fresh'); } catch { /* no storage */ }
-      if (sn && !fresh && !directRoom.current && loadProfile().nameSet) setWelcome(true);
+      if (ONLINE_ENABLED && sn && !fresh && !directRoom.current && loadProfile().nameSet) setWelcome(true);
       setSession(sn); setAuthReady(true);
     }).catch(() => { if (alive) setAuthReady(true); });
     const off = onSessionChange(sn => { setSession(sn); setAuthReady(true); });
@@ -6705,6 +6708,8 @@ export default function App() {
   const [deckCounts, setDeckCounts] = useState<[number, number]>([0, 0]);   // cards left in each deck (yours, opponent's)
   const [turnClock, setTurnClock] = useState<{ deadline: number; skew: number } | null>(null);
   const [clockNow, setClockNow] = useState(0);
+  // Partida sem servidor: o que o jogador fez, para o prêmio e as missões (src/services/local.ts).
+  const localTallyRef = useRef({ steps: 0, tactic: 0, summon: 0, equip: 0, paid: false });
   const [matchReward, setMatchReward] = useState<RewardInfo | 'pending' | null>(null);
   // Ranked: the league changed in this match -> the emblem celebration (src/RankedScreens.tsx).
   const [promo, setPromo] = useState<{ from: LeagueKey; to: LeagueKey; label: string } | null>(null);
@@ -7402,6 +7407,11 @@ export default function App() {
     if (r.ok === false) return r;
     commitState(r.state, r.events, opts);
     matchLogRef.current?.actions.push({ seat, action });
+    const tally = localTallyRef.current; tally.steps++;
+    for (const e of r.events) {   // (a mesma contagem de `countMissions` no servidor)
+      if (e.t === 'play' && e.seat === 0) { if (e.card.cardType === 'Tática') tally.tactic++; else if (['Infantaria', 'Cavalaria', 'Arqueiro', 'Artilharia'].includes(e.card.cardType)) tally.summon++; }
+      else if (e.t === 'equip' && e.seat === 0) tally.equip++;
+    }
     if (tutRef.current && seat === 0) tutFromAction(current, action);
     return { ok: true, state: r.state, events: r.events };
   };
@@ -8073,6 +8083,7 @@ export default function App() {
 
     engineRef.current = null;
     matchLogRef.current = null;
+    localTallyRef.current = { steps: 0, tactic: 0, summon: 0, equip: 0, paid: false };
     setMatchReward(null);
     setTurnClock(null);
     matchSelectionRef.current = sel;
@@ -8321,7 +8332,15 @@ export default function App() {
   // Online: when the match is over, show what it paid (the server pays once, when the match ends).
   useEffect(() => {
     const online = onlineRef.current;
-    if (!gameOverWinner || !online) return;
+    if (!gameOverWinner) return;
+    if (!online) {
+      const tally = localTallyRef.current;
+      if (authMode !== 'local' || tutRef.current || tally.paid || !engineRef.current) return;   // (tutorial não paga)
+      tally.paid = true;
+      const { steps, tactic, summon, equip } = tally;
+      void payLocalMatch({ won: gameOverWinner === 'player', rounds: engineRef.current.turn.round, steps, tactic, summon, equip, general: matchSelectionRef.current.general }, loadProfile()).then(r => { applyRewardToProfile(r); setMatchReward(r); });
+      return;
+    }
     let alive = true;
     setMatchReward('pending');
     (async () => {

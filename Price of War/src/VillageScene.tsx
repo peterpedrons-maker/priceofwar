@@ -38,7 +38,8 @@ const SPR_META: Record<string, { w: number; h: number; fx: number; fy: number; x
 const SPR_SRC: Record<string, string> = { rider_a: spr_rider_a, p_azul: spr_p_azul, p_capuz: spr_p_capuz, p_ferreiro: spr_p_ferreiro, p_guarda: spr_p_guarda };
 type Particle = { t: 'smoke' | 'ember'; x: number; y: number; vx: number; vy: number; l: number; m: number; r: number };
 
-export const VillageScene = ({ onPick, badges }: { onPick: (id: VillageId) => void; badges?: Partial<Record<VillageId, number | string>> }) => {
+// `hidden`: prédios que ficam só no desenho, sem nome nem toque (Online e Ranking enquanto o online está desligado).
+export const VillageScene = ({ onPick, badges, hidden }: { onPick: (id: VillageId) => void; badges?: Partial<Record<VillageId, number | string>>; hidden?: VillageId[] }) => {
   const box = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
   const life = useRef<HTMLCanvasElement>(null);
@@ -114,7 +115,7 @@ export const VillageScene = ({ onPick, badges }: { onPick: (id: VillageId) => vo
         <canvas ref={life} width={IW} height={IH} className="absolute inset-0 pointer-events-none" />
         <canvas ref={cv} width={IW} height={IH} className="absolute inset-0 pointer-events-none" />
       </div>
-      {BUILDINGS.map(b => {
+      {BUILDINGS.filter(b => !hidden?.includes(b.id)).map(b => {
         const W = box.current?.clientWidth ?? 390, half = b.name.length * 4.3 + 2;
         const cx = view.ox + b.x * view.s, cy = view.oy + b.y * view.s, bd = badges?.[b.id];
         const lx = Math.min(Math.max(view.ox + b.lx * view.s, half), W - half), ly = view.oy + b.ly * view.s, on = pressed === b.id;

@@ -5,6 +5,9 @@ import { MISSIONS, REROLLS_PER_DAY, missionsOf, slotsFor, type MissionDef, type 
 import { dayKey } from './types';
 import type { Db } from './types';
 
+// O que as missões precisam do banco (o jogo sem servidor usa o localStorage com esta mesma forma: src/services/local.ts).
+export type MissionStore = Pick<Db, 'missionsGet' | 'missionsPut' | 'grantCoroas'>;
+
 export interface MissionItem { id: string; progress: number; claimed: boolean; gens?: string[] }
 export interface MissionState { items: MissionItem[]; rerolls: number }
 export interface MissionView { key: string; id: string; title: string; desc: string; reward: number; target: number; progress: number; claimed: boolean; mode: MissionMode; metric: string; reroll: boolean }
@@ -37,7 +40,7 @@ const defOf = (id: string): MissionDef | undefined => MISSIONS.find(m => m.id ==
 const kindOfKey = (key: string): 'daily' | 'weekly' | 'season' | null => key.startsWith('d:') ? 'daily' : key.startsWith('w:') ? 'weekly' : key.startsWith('s:') ? 'season' : null;
 
 // Lê o estado de um período, criando (sorteando) se ainda não existe. Lança se a tabela não está disponível.
-const load = async (db: Db, userId: string, key: string, rankedOn: boolean): Promise<{ data: MissionState; version: number }> => {
+const load = async (db: MissionStore, userId: string, key: string, rankedOn: boolean): Promise<{ data: MissionState; version: number }> => {
   const kind = kindOfKey(key)!;
   let row = await db.missionsGet(userId, key);
   if (!row) {
@@ -48,7 +51,7 @@ const load = async (db: Db, userId: string, key: string, rankedOn: boolean): Pro
   return row;
 };
 // Muda um período com tentativas (outra requisição pode ter escrito no meio).
-const mutate = async (db: Db, userId: string, key: string, rankedOn: boolean, fn: (s: MissionState) => string | null): Promise<string | null> => {
+const mutate = async (db: MissionStore, userId: string, key: string, rankedOn: boolean, fn: (s: MissionState) => string | null): Promise<string | null> => {
   for (let i = 0; i < 4; i++) {
     const row = await load(db, userId, key, rankedOn), s: MissionState = JSON.parse(JSON.stringify(row.data));
     const err = fn(s);
@@ -62,7 +65,7 @@ export const keysAt = (now: number, season: number) => ({ daily: `d:${dayKey(now
 
 export interface MatchFacts { vsBot: boolean; ranked: boolean; won: boolean; general: string; tactic: number; summon: number; equip: number }
 // Conta uma partida válida (paga uma vez só, na hora do prêmio) nas missões do dia, da semana e da temporada.
-export const countMatch = async (db: Db, userId: string, now: number, season: number, f: MatchFacts, rankedOn: boolean) => {
+export const countMatch = async (db: MissionStore, userId: string, now: number, season: number, f: MatchFacts, rankedOn: boolean) => {
   const keys = keysAt(now, season);
   for (const key of [keys.daily, keys.weekly, ...(rankedOn ? [keys.season] : [])]) {
     await mutate(db, userId, key, rankedOn, s => {
@@ -88,7 +91,7 @@ const viewOf = (key: string, it: MissionItem, canReroll: boolean): MissionView |
 };
 
 // A liga mais alta da temporada vale para as missões "chegue à liga X".
-const syncSeason = async (db: Db, userId: string, key: string, peakPoints: number, rankedOn: boolean) => {
+const syncSeason = async (db: MissionStore, userId: string, key: string, peakPoints: number, rankedOn: boolean) => {
   if (!rankedOn) return;
   const have = leagueIndex(peakPoints);
   await mutate(db, userId, key, rankedOn, s => {
@@ -98,7 +101,7 @@ const syncSeason = async (db: Db, userId: string, key: string, peakPoints: numbe
   });
 };
 
-export const board = async (db: Db, userId: string, now: number, season: number, peakPoints: number, rankedOn: boolean): Promise<MissionsBoard> => {
+export const board = async (db: MissionStore, userId: string, now: number, season: number, peakPoints: number, rankedOn: boolean): Promise<MissionsBoard> => {
   const keys = keysAt(now, season);
   if (rankedOn) await syncSeason(db, userId, keys.season, peakPoints, rankedOn);
   const d = await load(db, userId, keys.daily, rankedOn), w = await load(db, userId, keys.weekly, rankedOn);
@@ -112,7 +115,7 @@ export const board = async (db: Db, userId: string, now: number, season: number,
 };
 
 // Coleta: marca como paga (só se ninguém mudou antes) e depois credita. Devolve as coroas pagas.
-export const claim = async (db: Db, userId: string, now: number, season: number, key: string, id: string, rankedOn: boolean): Promise<{ paid: number; coroas_after: number } | string> => {
+export const claim = async (db: MissionStore, userId: string, now: number, season: number, key: string, id: string, rankedOn: boolean): Promise<{ paid: number; coroas_after: number } | string> => {
   const keys = keysAt(now, season);
   if (![keys.daily, keys.weekly, keys.season].includes(key)) return 'Essa missão já expirou.';
   let paid = 0;
@@ -130,7 +133,7 @@ export const claim = async (db: Db, userId: string, now: number, season: number,
 };
 
 // Troca: só missão diária ainda não cumprida, 1 por dia; a nova vem do mesmo modo e não repete as que já estão no quadro.
-export const reroll = async (db: Db, userId: string, now: number, season: number, id: string, rankedOn: boolean): Promise<string | null> => {
+export const reroll = async (db: MissionStore, userId: string, now: number, season: number, id: string, rankedOn: boolean): Promise<string | null> => {
   const key = keysAt(now, season).daily;
   return mutate(db, userId, key, rankedOn, s => {
     if (s.rerolls >= REROLLS_PER_DAY) return 'Você já trocou uma missão hoje.';

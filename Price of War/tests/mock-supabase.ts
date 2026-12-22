@@ -2,7 +2,7 @@
 //   npx tsx tests/mock-supabase.ts          (listens on 54321)
 // It speaks just enough of the auth, REST and Edge Function APIs for the game, and runs the REAL game-server handler
 // (server/handler.ts) on an in-memory database. Build the app against it with:
-//   VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=test.anon.key npm run build
+//   VITE_ONLINE=1 VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=test.anon.key npm run build
 import http from 'node:http';
 import { handleGame, type GameConfig, type GameRequest } from '../server/handler';
 import { MemoryDb } from '../server/memoryDb';

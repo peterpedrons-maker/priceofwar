@@ -6,6 +6,8 @@
 //    (login -> profile -> menu) can be built and tried before the project is configured.
 // The Supabase library is imported lazily, so a local-mode build never loads it.
 
+import { ONLINE_ENABLED } from '../onlineSwitch';
+
 export type AuthProvider = 'google' | 'discord' | 'email' | 'guest';
 export type Session = { userId: string; provider: AuthProvider; email?: string; guest: boolean };
 export type OAuthProvider = 'google' | 'discord';
@@ -14,10 +16,10 @@ const URL = (import.meta as any).env?.VITE_SUPABASE_URL as string | undefined;
 const KEY = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY as string | undefined;
 // Modo offline (escolha do jogador, para quando o servidor está fora do ar): usa a conta local, sem Supabase. Trocar recarrega a página.
 const OFFLINE_KEY = 'pow.offline';
-export const onlineConfigured = !!(URL && KEY);
+export const onlineConfigured = ONLINE_ENABLED && !!(URL && KEY);
 export const isOfflineMode = (): boolean => { try { return localStorage.getItem(OFFLINE_KEY) === '1'; } catch { return false; } };
 export const setOfflineMode = (on: boolean) => { try { if (on) localStorage.setItem(OFFLINE_KEY, '1'); else localStorage.removeItem(OFFLINE_KEY); } catch { /* sem armazenamento */ } window.location.reload(); };
-export const authMode: 'supabase' | 'local' = URL && KEY && !isOfflineMode() ? 'supabase' : 'local';
+export const authMode: 'supabase' | 'local' = onlineConfigured && !isOfflineMode() ? 'supabase' : 'local';
 
 const LOCAL_SESSION_KEY = 'pow_session_v1';
 
@@ -44,6 +46,13 @@ const readLocal = (): Session | null => {
 const writeLocal = (s: Session | null) => {
   try { if (s) localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(s)); else localStorage.removeItem(LOCAL_SESSION_KEY); } catch { /* storage blocked */ }
 };
+// Online desligado (src/onlineSwitch.ts): não existe login. Todo aparelho já entra com uma sessão local, criada na primeira abertura.
+export const soloSession = (): Session | null => {
+  if (ONLINE_ENABLED) return null;
+  const have = readLocal(); if (have) return have;
+  const s: Session = { userId: `local-${Math.random().toString(36).slice(2, 10)}`, provider: 'guest', guest: true };
+  writeLocal(s); return s;
+};
 const localListeners = new Set<(s: Session | null) => void>();
 const emitLocal = (s: Session | null) => localListeners.forEach(cb => cb(s));
 // Listeners of the Supabase mode too, so a finished sign-in can be announced right away instead of
@@ -52,7 +61,7 @@ const remoteListeners = new Set<(s: Session | null) => void>();
 const announceRemote = async () => { const s = await getSession(); remoteListeners.forEach(cb => cb(s)); };
 
 export const getSession = async (): Promise<Session | null> => {
-  if (authMode === 'local') return readLocal();
+  if (authMode === 'local') return soloSession() ?? readLocal();
   const { data } = await (await client()).auth.getSession();
   return data.session?.user ? fromUser(data.session.user) : null;
 };

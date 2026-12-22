@@ -1,5 +1,7 @@
 # Price of War — visão geral
 
+> **Estado atual (rodada 28): jogo sem conta e sem servidor.** Online, ranking e login estão desligados por uma chave (`src/onlineSwitch.ts`); prêmios e missões rodam no aparelho. O que este documento diz sobre contas, online e SQL descreve o que está pronto e desligado. Ver `docs/modo-sem-conta.md`.
+
 Uma página para entender o jogo antes de mexer em qualquer parte. Detalhes de cada assunto estão nos outros documentos de `docs/` (índice em `CLAUDE.md`); onde cada coisa fica no código está em `docs/mapa-do-codigo.md`.
 
 ## O que é

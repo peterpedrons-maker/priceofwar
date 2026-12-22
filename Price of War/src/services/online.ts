@@ -4,7 +4,8 @@
 // The server holds the real match. For every step it keeps what THIS player may see (no opponent hand, no deck
 // order); a device only ever reads those views and sends its own actions.
 import type { Action, GameEvent, GameState, Seat } from '../engine/types';
-import { getClient } from './auth';
+import { authMode, getClient } from './auth';
+import { localClaim, localMissions, localReroll } from './local';
 
 export interface DeckJson { general: string; cards: Record<string, number>; rar?: Record<string, { rara?: number; ultra?: number; secreta?: number }> }
 
@@ -189,9 +190,9 @@ const missionsCall = async (body: Record<string, unknown>): Promise<MissionsResu
   if (r && r.ok === true && r.status === 'missions') return { ok: true, board: r as MissionsBoard };
   return { ok: false, error: r && typeof r.error === 'string' ? r.error : 'As missões não estão disponíveis agora.' };
 };
-export const fetchMissions = (): Promise<MissionsResult> => missionsCall({ op: 'missions' });
-export const claimMission = (key: string, mission: string): Promise<MissionsResult> => missionsCall({ op: 'missionClaim', key, mission });
-export const rerollMission = (mission: string): Promise<MissionsResult> => missionsCall({ op: 'missionReroll', mission });
+export const fetchMissions = (): Promise<MissionsResult> => (authMode === 'local' ? localMissions() : missionsCall({ op: 'missions' }));
+export const claimMission = (key: string, mission: string): Promise<MissionsResult> => (authMode === 'local' ? localClaim(key, mission) : missionsCall({ op: 'missionClaim', key, mission }));
+export const rerollMission = (mission: string): Promise<MissionsResult> => (authMode === 'local' ? localReroll(mission) : missionsCall({ op: 'missionReroll', mission }));
 
 // Booster: o servidor cobra, sorteia, grava na coleção e devolve as cartas (com o que cada repetida rendeu) e o saldo novo.
 export interface BoosterCard { name: string; rarity: 'comum' | 'rara' | 'ultra' | 'secreta'; isNew: boolean; dup: 'no' | 'upgrade' | 'coroas'; coroas: number }
