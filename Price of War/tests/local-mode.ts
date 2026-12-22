@@ -1,0 +1,36 @@
+// Jogo sem servidor: prêmios e missões guardados no aparelho, com as mesmas regras do servidor.   npx tsx tests/local-mode.ts
+const mem = new Map<string, string>();
+(globalThis as any).localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, String(v)); }, removeItem: (k: string) => { mem.delete(k); } };
+const { payLocalMatch, localMissions, localClaim, localReroll, PROFILE_STORAGE_KEY } = await import('../src/services/local');
+const { authMode, getSession } = await import('../src/services/auth');
+const { BOT_DAILY_CAP, FIRST_WIN_COROAS } = await import('../src/engine/rewards');
+let failed = 0;
+const ok = (c: boolean, m: string) => { if (!c) { failed++; console.log('  ✗ ' + m); } };
+const G = 'Cardeal Anselmo, Voz da Fé', base = { rounds: 6, steps: 40, general: G, tactic: 2, summon: 5, equip: 1 };
+const get = async () => { const r = await localMissions(); if (r.ok !== true) throw new Error(r.error); return r.board; };
+
+ok(authMode === 'local', 'online desligado');
+const s1 = await getSession(), s2 = await getSession();
+ok(!!s1 && s1.userId === s2?.userId, 'entra sem login, sempre com a mesma sessão');
+const b0 = await get();
+ok(b0.daily.length === 5 && b0.weekly.length === 3 && b0.claimable === 0, 'quadro de missões do aparelho');
+ok((await payLocalMatch({ ...base, won: true, rounds: 2 }, { level: 1, xp: 0, coroas: 150 })).coroas === 0, 'partida curta não paga');
+let p = { level: 1, xp: 0, coroas: 150 };
+const play = async (won: boolean) => { const r = await payLocalMatch({ ...base, won }, p); p = { level: r.level, xp: r.xp_after, coroas: r.coroas_after }; return r; };
+const r1 = await play(true);
+ok(r1.first_win === FIRST_WIN_COROAS && r1.coroas === FIRST_WIN_COROAS + 5 && r1.xp === 35, 'primeira vitória do dia: ' + JSON.stringify(r1));
+ok((await play(true)).first_win === undefined, 'bônus só uma vez por dia');
+for (let i = 0; i < 10; i++) await play(true);
+ok(p.coroas === 150 + FIRST_WIN_COROAS + BOT_DAILY_CAP, 'teto de coroas da IA por dia: ' + p.coroas);
+ok(p.level > 1, 'XP sobe o nível');
+const b1 = await get();
+ok(b1.claimable > 0, 'missões cumpridas');
+mem.set(PROFILE_STORAGE_KEY, JSON.stringify({ name: 'Peter', coroas: p.coroas }));
+const m = b1.daily.find(x => x.progress >= x.target)!, c = await localClaim(m.key, m.id);
+ok(c.ok === true && c.board.paid === m.reward && c.board.coroas_after === p.coroas + m.reward, 'coleta paga');
+ok(JSON.parse(mem.get(PROFILE_STORAGE_KEY)!).name === 'Peter' && JSON.parse(mem.get(PROFILE_STORAGE_KEY)!).coroas === p.coroas + m.reward, 'saldo salvo no perfil sem perder o resto');
+ok((await localClaim(m.key, m.id)).ok === false, 'não paga duas vezes');
+mem.delete('pow.local.missions');
+const re = (await get()).daily[0];
+ok((await localReroll(re.id)).ok === true && (await localReroll((await get()).daily[1].id)).ok === false, 'troca 1 por dia');
+console.log(failed ? `${failed} falha(s)` : 'modo sem servidor: ok'); process.exit(failed ? 1 : 0);
